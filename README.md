@@ -1,15 +1,28 @@
 # TubeRAG: A Self-Evaluating YouTube Chatbot
 
-Chat with any YouTube video that has English captions. Answers come only from the video's transcript, with timestamped links back to the moment in the video. The whole pipeline (retriever, generator, end to end) is measured with an automated evaluation suite instead of "it seems to work".
+**Live demo:** https://tuberag.streamlit.app
+
+> The free hosting tier puts idle apps to sleep. If you see a "wake up" button, click it and wait about 30 seconds.
+
+Chat with a YouTube video. Answers come only from the video's transcript, with timestamped links back to the moment in the video. The whole pipeline (retriever, generator, end to end) is measured with an automated evaluation suite instead of "it seems to work".
 
 ![Demo: asking about a video](docs/demo-1.png)
 ![Demo: summarizing a video](docs/demo-2.png)
 
-> **Run it locally.** The app works fully on your machine (see [Getting started](#getting-started)). A hosted copy on Streamlit Community Cloud can't fetch transcripts, because YouTube blocks transcript requests from cloud server IPs. See [Limitations](#limitations).
+> **Hosted app vs. local.** The hosted app comes with four pre-loaded demo videos, because YouTube blocks transcript requests from cloud server IPs. Pasting any other link works when you run the app on your own machine (see [Getting started](#getting-started)). Details are in [Limitations](#limitations).
 
 ## Why this project
 
 Most RAG demos stop at "it answered my question". This one asks whether the answer is any good, and where it fails when it isn't. The chatbot is the product. The eval suite is what makes it trustworthy: it tests the retriever and the generator separately and then together, so a bad score points at the component that caused it. Every retrieval change in this repo was kept or rejected based on those numbers (see [Experiments](#experiments)).
+
+## Try it
+
+1. Open the [live demo](https://tuberag.streamlit.app).
+2. Click one of the four demo videos.
+3. Click a suggested question, or type your own. Each demo has two question the video can answer, one summary question, and one the video does not cover, so you can see the "I don't know based on this video." behaviour.
+4. Click a source time under an answer to jump the embedded video to that moment.
+
+To use any video you like, run the app locally.
 
 ## How it works
 
@@ -19,6 +32,7 @@ flowchart LR
     B --> C[Chunk<br/>1000 chars, 200 overlap]
     C --> D[Embed<br/>text-embedding-3-small]
     D --> E[(FAISS index<br/>saved to disk)]
+    DV[Pre-built demo video] --> E
     Q[User question] --> R{Whole-video<br/>question?}
     R -- no --> F[Retrieve top-20]
     E --> F
@@ -41,7 +55,9 @@ flowchart LR
 | 7. Generation | `src/generator.py` | Calls the LLM with the augmented prompt |
 | 8. Pipeline | `src/pipeline.py` | `run_rag`: retrieve, build context, generate. Used by both the app and the end-to-end eval, so they can't drift apart. Also builds the timestamped source links |
 | 9. Summaries | `src/summarizer.py` | Routes "summarize this video" questions to the full transcript, because top-k retrieval can't answer them |
-| 10. App | `app.py` | Streamlit chat UI: paste a link, chat, and click a source time to jump the embedded video. Limited to 10 questions per session to keep API cost bounded |
+| 10. Demo videos | `src/demos.py` | Config, loaders and a one-time build step for the pre-loaded demo videos. Their transcripts and FAISS indexes are saved in `demo_data/`, so the hosted app never calls YouTube for them |
+| 11. Usage cap | `src/usage.py` | A shared daily question counter that protects the API budget on the hosted app |
+| 12. App | `app.py` | Streamlit chat UI: pick a demo or paste a link, chat, and click a source time to jump the embedded video. Limited to 20 questions per session, plus the shared daily cap |
 
 The prompt tells the model to use only the transcript, answer directly, clean up speech-to-text errors, say what the video does not cover, and reply "I don't know based on this video." when the answer isn't there.
 
@@ -94,12 +110,15 @@ The final setup is chunk 1000/200, top-20 candidates, FlashRank reranking, k=4. 
 
 ### Limitations
 
-- **Hosted demo:** YouTube blocks transcript requests from cloud server IPs, so a copy deployed on Streamlit Community Cloud cannot fetch transcripts. The app runs fully on a local machine. Possible fixes (pre-loaded demo videos, a paste-transcript fallback, or a proxy) are on the [roadmap](#roadmap).
+- **Hosted app:** YouTube blocks transcript requests from cloud server IPs, so the hosted app only works with the four pre-loaded demo videos. Pasting another link there shows a message. The app runs fully on a local machine for any video with English captions.
+- **Hosted app limits:** each session is limited to 20 questions, and all visitors share a daily question cap, to keep API cost bounded. The cap is a counter in memory, so it resets when the app restarts. The OpenAI account behind the demo is prepaid with auto-reload off, which is the hard limit.
+- **Sleeping app:** the free hosting tier puts idle apps to sleep, so the first visit can take about 30 seconds.
 - 15 golden questions per eval, so one question moves a score by about 6.7 points.
 - One judge model (`gpt-4o-mini`), so judge bias is not measured. Some golden contexts mix up similar terms (MMLU vs MMLU Pro) or don't answer their question, which makes a few items unstable and caps generator Faithfulness near 0.88.
+- The evals use transcripts from a course that are not included in the repo, so the retriever and pipeline results can't be reproduced without them (see Acknowledgments).
 - Contextual Relevancy stays low (about 0.4), partly because of how spoken-word chunks are written, and Answer Relevancy penalizes a correct "I don't know".
 - Vague questions can retrieve poorly. For example, "what are the components of FastAPI?" returns "I don't know" because the video never lists components.
-- The summary route works for transcripts that fit in the model's context, and has no eval of its own.
+- The summary route works for transcripts that fit in the model's context, and has no eval of its own. It is also the most expensive question type, because it sends the whole transcript.
 - Videos whose transcript is over 150,000 characters (roughly 3 hours of speech) are refused, to keep indexing cost bounded.
 - The source timestamps shown with answers are approximate (each points to the caption at or just before the start of a retrieved chunk) and have no eval of their own.
 - Reranker comparisons used one candidate pool size (top-20). A wider pool was not tested.
@@ -126,7 +145,7 @@ OPENAI_API_KEY=your_key_here
 uv run streamlit run app.py
 ```
 
-Paste a YouTube link, click **Load video**, and ask questions. Click a source time under an answer to jump the embedded video to that moment. Each session is limited to 10 questions.
+Click a demo video, or open **Or paste your own YouTube link**, paste a link and click **Load video**. Ask questions, and click a source time under an answer to jump the embedded video to that moment. Each session is limited to 20 questions. To change the shared daily cap, set `DAILY_LIMIT` in `.env` (default 150).
 
 **Terminal chat.**
 
@@ -138,6 +157,14 @@ Paste any YouTube link when asked (`youtube.com/watch?v=...`, `youtu.be/...` or 
 
 The first run downloads the reranker model (about 22 MB), fetches the transcript, and builds and saves the index under `data/<VIDEO_ID>`. Asking about the same video again loads it instantly.
 
+**Rebuild or change the demo videos.** Edit the `DEMOS` list in `src/demos.py`, then run:
+
+```bash
+uv run python -m src.demos
+```
+
+This fetches each transcript, builds its index and saves both under `demo_data/`. Videos that are already built are skipped.
+
 **Run the evals** (they call the OpenAI API and cost money):
 
 ```bash
@@ -148,13 +175,28 @@ uv run python -m evals.eval_rag_pipeline
 
 The retriever and pipeline evals read `.vtt` transcript files from `knowledge_base/`, which is not included in the repo (the transcripts belong to their course). Put your own `.vtt` files there and write golden questions for them. Delete `data/knowledge_base_index` whenever you change the chunk size or embedding model.
 
+## Deploying your own copy
+
+The app is deployed on Streamlit Community Cloud from `app.py`, using `requirements.txt`. In the app's Secrets, set:
+
+```
+OPENAI_API_KEY = "..."
+DAILY_LIMIT = 100
+```
+
+Use a separate OpenAI project and key for the deployment, and keep the account on prepaid credits with auto-reload off, so spending cannot exceed what you loaded.
+
 ## Project structure
 
 ```
 .
 ├── app.py                  # Streamlit chat app
 ├── main.py                 # terminal chat loop
+├── requirements.txt        # dependencies for the hosted app
 ├── src/                    # RAG pipeline, one module per step
+│   ├── demos.py            # demo video config, loaders, build step
+│   └── usage.py            # shared daily question cap
+├── demo_data/              # pre-built transcripts and FAISS indexes for the demos
 ├── evals/                  # eval scripts and shared harness
 ├── goldens/                # golden question sets
 ├── result/                 # saved eval runs (per-question scores and reasons)
@@ -166,14 +208,13 @@ The retriever and pipeline evals read `.vtt` transcript files from `knowledge_ba
 
 ## Roadmap
 
-Answers already come with timestamped source links, and videos are chosen by pasting a link. Planned, not built yet:
+Done: a hosted demo with pre-loaded videos, timestamped source links, and a spending cap. Planned, not built yet:
 
-- **Working hosted demo:** pre-loaded demo videos, a paste-transcript or upload fallback, and optionally a proxy for transcript fetching, so the hosted app doesn't depend on YouTube accepting cloud IPs.
-- **Cited answers, further:** show the supporting excerpts themselves with every answer.
+- **PDF support:** the same pipeline for text PDFs, with page-number citations and its own golden set and eval.
+- **Tests and CI:** unit tests for the parsing, source and cap helpers, run on every push.
 - **Chat memory** with history-aware query rewriting, so follow-up questions work.
-- **Wider input:** Hindi transcripts via translation, a Whisper fallback for videos without captions, and the same pipeline for PDF, Word, Markdown and web pages with a common metadata schema.
-- **Browser extension:** a side panel on the YouTube page that chats with the video you're watching, backed by a FastAPI service.
-- **Further retrieval work (low priority):** hybrid BM25 and MMR. The reranker already fixed the keyword-style miss that motivated BM25. A wider candidate pool (top-30) is only worth testing if a rank check shows the missed chunks sit just outside the top 20.
+- **Cited answers, further:** show the supporting excerpts themselves with every answer.
+- **Later ideas:** a paste-transcript fallback, Hindi transcripts via translation, a Whisper fallback for videos without captions, a browser extension backed by a FastAPI service, and hybrid BM25 and MMR retrieval. The reranker already fixed the keyword-style miss that motivated BM25.
 
 ## Tech stack
 
@@ -182,6 +223,15 @@ Python 3.12 · LangChain · OpenAI (embeddings and chat) · FAISS · FlashRank �
 ## History
 
 The first version of this project was a PDF RAG with a plain-Python eval pipeline. It is preserved at the [`pdf-rag-v1`](https://github.com/Dhruv06000/TubeRAG/tree/pdf-rag-v1) tag.
+
+## Demo video credits
+
+The demo videos belong to their creators. Their transcripts are included only to let visitors try the app.
+
+- "Become a Python Core Developer in 3 Easy Steps", Tomas Roun, EuroPython Conference: https://www.youtube.com/watch?v=ZMxuMIFmDuc
+- "Lecture 1: Course Overview + Introduction to the Shell", Missing Semester : https://www.youtube.com/watch?v=MSgoeuMqUmU
+- "Kiwix Offline Wikipedia: The Whole Wikipedia in Your Pocket — No Internet Needed", Times of kolachi : https://www.youtube.com/watch?v=VBrjdDifCsM
+- "What Is Design Thinking? An Overview", AJ&Smart and The Unscheduled CEO : https://www.youtube.com/watch?v=gHGN6hs2gZY
 
 ## Acknowledgments
 

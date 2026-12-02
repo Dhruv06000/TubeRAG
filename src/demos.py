@@ -13,8 +13,9 @@ DEMOS = [
         "title": "Become a Python Core Developer in 3 Easy Steps",
         "questions": [
             "What is the typical path to becoming a Python core developer?",
-            "Summarize this talk in 5 points",
+            "Why does Thomas advise against relying on the 'easy' GitHub label for finding a first issue, and what resources or events does he recommend for newcomers?",
             "What does the speaker say about the Rust programming language?",
+            "Summarize this talk in 5 points",
         ],
     },
     {
@@ -22,8 +23,9 @@ DEMOS = [
         "title": "Lecture 1: Course Overview + Introduction to the Shell",
         "questions": [
             "What is a shell and what can you do with it?",
-            "Summarize this lecture in 5 points",
+            "Who are the instructors teaching Missing Semester IAP 2026, and what problem inspired them to create the course?",
             "What does the lecturer say about Kubernetes?",
+            "Summarize this lecture in 5 points",
         ],
     },
     {
@@ -31,8 +33,9 @@ DEMOS = [
         "title": "Kiwix: The Whole Wikipedia in Your Pocket",
         "questions": [
             "What is Kiwix and what does it let you do?",
-            "Summarize this video in 3 points",
+            "Where is Kiwix deployed in places lacking reliable internet, and why does the video say half the world's population lacks it?",
             "Which programming language is Kiwix written in?",
+            "Summarize this video in 3 points",
         ],
     },
     {
@@ -40,8 +43,9 @@ DEMOS = [
         "title": "What Is Design Thinking? An Overview",
         "questions": [
             "What is design thinking?",
-            "Summarize this video in 5 points",
+            "How does Jonathan define design thinking, and how does its human-centered approach differ from traditional problem-solving processes?",
             "What does the video say about machine learning?",
+            "Summarize this video in 5 points",
         ],
     },
 ]
