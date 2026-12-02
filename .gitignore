@@ -35,4 +35,9 @@ data/
 # scratch
 main.ipynb
 
-SHIP_PLAN.md
+TRACKER.md
+
+# keep the pre-built demo indexes
+!demo_data/
+!demo_data/**/*.faiss
+!demo_data/**/*.pkl
